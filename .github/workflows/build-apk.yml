@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    branches: [main]
+    branches: [main, rope-physics]
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,7 +28,9 @@ jobs:
       - name: Publish release with the APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.${{ github.run_number }}
-          name: Waterski Slalom ${{ github.run_number }}
+          tag_name: ${{ github.ref_name == 'main' && format('v1.2.{0}', github.run_number) || format('{0}-{1}', github.ref_name, github.run_number) }}
+          name: Waterski Slalom ${{ github.ref_name == 'main' && '' || format('({0}) ', github.ref_name) }}${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ github.ref_name != 'main' }}
           body: Download WaterskiSlalom.apk below and open it on an Android phone.
           files: WaterskiSlalom.apk

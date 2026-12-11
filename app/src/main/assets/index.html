@@ -128,6 +128,47 @@ try{best=+localStorage.getItem('slalomBest')||0}catch(e){}
 const keys={l:false,r:false},ptrs=new Map();
 const num=n=>n.toLocaleString('en-US');
 
+// ---------- rope physics tuning: every constant lives here ----------
+const PHYS={
+  sub:1/240,                 // fixed physics step (s): identical at 30/60/120 Hz
+  pylonBack:1.2,             // pylon distance behind the boat's centre (m)
+  maxHeading:55*Math.PI/180, // ski heading the player edges toward (rad from straight ahead)
+  turnRate:7,                // how fast the ski turns toward that heading (rad/s)
+  centerRate:2,              // how fast it straightens when no side is held (rad/s)
+  dragAlong:0.3,             // water drag along the ski (1/s): low, the ski glides
+  dragSide:6,                // water drag across the ski (1/s): high, turns rope pull into speed
+  reachMin:1.5,              // lean and arm reach added to the rope when the ski is flat (m)
+  reachMax:4.0,              // ...and when fully edged (m); lets 9.75 m reach buoys at 11.5 m
+  fallJerk:0.8,              // fall when a slack rope snaps tight harder than this × boat speed
+  assist:1,                  // 0-1: how forgiving the first passes are
+  assistPasses:4,            // assist fades out over this many passes
+  assistReach:0.5,           // extra reach at full assist (m)
+  assistTurn:0.4,            // extra turn rate at full assist (fraction)
+  assistJerk:1               // fall threshold is multiplied by 1 + this × assist
+};
+// one fixed physics step: steer the ski, water drag, then the rope as a one-sided constraint
+function physStep(S,d,dt){
+  const a=S.assist;
+  S.boatY+=S.v*dt;
+  const hT=d*PHYS.maxHeading,rate=d?PHYS.turnRate*(1+PHYS.assistTurn*a):PHYS.centerRate;
+  S.h+=Math.max(-rate*dt,Math.min(rate*dt,hT-S.h));
+  const ux=Math.sin(S.h),uy=Math.cos(S.h),nx=uy,ny=-ux;
+  const vu=(S.vx*ux+S.vy*uy)*Math.exp(-PHYS.dragAlong*dt),vn=(S.vx*nx+S.vy*ny)*Math.exp(-PHYS.dragSide*dt);
+  S.vx=vu*ux+vn*nx;S.vy=vu*uy+vn*ny;
+  S.x+=S.vx*dt;S.y+=S.vy*dt;
+  const edge=Math.min(1,Math.abs(S.h)/PHYS.maxHeading);
+  S.Leff=S.L+PHYS.reachMin+(PHYS.reachMax-PHYS.reachMin)*edge+PHYS.assistReach*a;
+  const py=S.boatY-PHYS.pylonBack,dx=S.x,dy=S.y-py,dist=Math.hypot(dx,dy)||1e-6;
+  S.jerk=0;
+  if(dist>=S.Leff){
+    const ex=dx/dist,ey=dy/dist;S.x=ex*S.Leff;S.y=py+ey*S.Leff;
+    const vr=S.vx*ex+(S.vy-S.v)*ey; // outward speed relative to the pylon
+    if(vr>0){S.vx-=vr*ex;S.vy-=vr*ey;if(!S.taut)S.jerk=vr}
+    S.taut=true;S.hx=S.x-ex*0.5;S.hy=S.y-ey*0.5; // handle drawn just ahead of the skier
+    S.slack=0;
+  }else{S.taut=false;S.slack=S.Leff-dist;S.hx=S.x-dx/dist*0.5;S.hy=S.y-dy/dist*0.5}
+}
+
 // ---------- game logic ----------
 // pass 1: 40 km/h, 18.25 m. Each pass: +3 km/h and the next shorter rope; from 9.75 m only the speed rises
 function lvl(i){if(MODE==='custom')return customLvl(i);const s=40+3*i,l=ROPES[Math.min(i,ROPES.length-1)];return{kmh:s,v:s/3.6,L:l}}
@@ -144,8 +185,9 @@ function readCustom(){const kk=parseFloat($('cK').value),ll=parseFloat($('cL').v
 function newGame(){S={level:0,score:0,trail:[],parts:[],status:[]};startPass()}
 function startPass(){
   const L=lvl(S.level);
-  Object.assign(S,{boatY:-60,x:0,vx:0,t:0,ev:0,done:0,trail:[],parts:[],status:BUOYS.map(()=>0),v:L.v,L:L.L,Lr:L.L+2.5});
-  S.y=S.boatY-1.2-S.L;
+  const assist=PHYS.assist*Math.max(0,1-S.level/PHYS.assistPasses);
+  Object.assign(S,{boatY:-60,x:0,vx:0,vy:L.v,h:0,t:0,acc:0,ev:0,done:0,trail:[],parts:[],status:BUOYS.map(()=>0),v:L.v,L:L.L,assist,taut:true,jerk:0,maxV:0,maxJerk:0});
+  S.y=S.boatY-PHYS.pylonBack-(S.L+PHYS.reachMin);S.hx=0;S.hy=S.y;S.Leff=S.L+PHYS.reachMin;
   $('lvl').textContent=L.kmh+' km/h · '+L.L+' m';
   phase='run';updHud();$('score').previousElementSibling.textContent=MODE==='custom'?'Custom':'Score';
 }
@@ -153,16 +195,19 @@ function fmt(t){const m=Math.floor(t/60),s=t-m*60;return String(m).padStart(2,'0
 function updHud(){$('score').textContent=num(S.score);$('buoys').textContent=S.done+'/6 buoys';$('time').textContent=fmt(S.t)}
 
 function step(dt){
-  S.t+=dt;S.boatY+=S.v*dt;
+  S.acc+=dt;
+  while(S.acc>=PHYS.sub&&phase==='run'){S.acc-=PHYS.sub;subStep(PHYS.sub)}
+  for(const p of S.parts){p.a+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(0.94,dt*120)}
+  S.parts=S.parts.filter(p=>p.a<p.l);
+}
+function subStep(dt){
+  S.t+=dt;
   const d=bot?bot(S,BUOYS,EXIT):input;
-  const vmax=1.1*S.v,A=34,maxX=0.98*S.Lr;
-  if(d){const dv=d*vmax-S.vx;S.vx+=Math.max(-A*dt,Math.min(A*dt,dv))}
-  else S.vx+=(-S.vx*2.2-S.x*0.7)*dt;
-  if(S.x*S.vx>0){const cap=vmax*Math.sqrt(Math.max(0,(maxX-Math.abs(S.x))/(0.3*maxX)));if(Math.abs(S.vx)>cap)S.vx=Math.sign(S.vx)*cap}
-  S.x+=S.vx*dt;
-  if(Math.abs(S.x)>maxX){S.x=Math.sign(S.x)*maxX;if(S.vx*S.x>0)S.vx=0}
   const py=S.y;
-  S.y=S.boatY-1.2-Math.sqrt(S.L*S.L-(S.x*S.L/S.Lr)**2);
+  physStep(S,d,dt);
+  S.maxV=Math.max(S.maxV,Math.hypot(S.vx,S.vy));
+  if(S.jerk>0){S.maxJerk=Math.max(S.maxJerk,S.jerk);
+    if(S.jerk>PHYS.fallJerk*S.v*(1+PHYS.assistJerk*S.assist))return fail('Rope jerk','The rope went slack and snapped tight. Turn back toward the boat a little earlier to keep it tight.')}
   while(phase==='run'){
     const ey=S.ev===0?0:S.ev<=6?BUOYS[S.ev-1].y:EXIT;
     if(!(py<ey&&S.y>=ey))break;
@@ -181,13 +226,25 @@ function step(dt){
   if(!last||S.y-last.y>0.5)S.trail.push({x:S.x,y:S.y,c:Math.min(1,Math.abs(S.vx)/S.v)});
   while(S.trail.length&&S.trail[0].y<S.boatY-95)S.trail.shift();
   const sp=Math.abs(S.vx);
-  if(sp>2&&S.parts.length<480)for(let i=0;i<sp/2;i++){
+  if(sp>2&&S.parts.length<480&&Math.random()<dt*120)for(let i=0;i<sp/2;i++){
     const o=-Math.sign(S.vx);
     S.parts.push({x:S.x+o*0.25,y:S.y-0.7+Math.random()*0.4,vx:o*(2+Math.random()*sp*0.7),vy:-1+(Math.random()-.5)*3,l:0.5+Math.random()*0.7,a:0,r:0.08+Math.random()*0.16});
   }
-  for(const p of S.parts){p.a+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.94}
-  S.parts=S.parts.filter(p=>p.a<p.l);
 }
+// autopilot for tests: returns an edge direction (-1, 0, 1), never a velocity
+function autopilot(){let mode=null,tNext=0,hold=0;
+  const predict=(S0,Y,pol)=>{const c=Object.assign({},S0);let t=0;while(c.y<Y&&t<4){physStep(c,pol(c),1/120);c.t+=1/120;t+=1/120}return c.y>=Y?c.x:NaN};
+  const center=c=>{const e=-c.x-0.35*c.vx;return Math.abs(e)<0.4?0:Math.sign(e)};
+  return S=>{const i=S.ev;
+    if(i===0){ // gate pull: swing out left, then cut through the gate toward buoy 1
+      if(mode==='cut')return 1;
+      if(S.t>=tNext&&S.y>-70){tNext=S.t+.05;const xg=predict(S,0,()=>1);if(xg<=0&&xg>-1.6){mode='cut';return 1}}
+      return S.x>-0.3*(S.L+2)?-1:0}
+    mode=null;
+    if(i===7){if(S.t>=tNext){tNext=S.t+.05;let best=1e9;
+        for(const d of[1,0,-1]){const t0=S.t,x=predict(S,EXIT,c=>c.t-t0<.3?d:center(c)),sc=isNaN(x)?1e8:Math.abs(x);if(sc<best){best=sc;hold=d}}}
+      return hold}
+    return Math.sign(BUOYS[i-1].x)}}
 function passDone(){
   phase='between';S.score+=200*(S.level+1);
   const n=lvl(S.level+1);
@@ -195,7 +252,7 @@ function passDone(){
   setTimeout(()=>{$('banner').hidden=true;S.level++;startPass()},1700);
 }
 function fail(msg,why){
-  phase='over';updHud();setSound('menu');
+  S.failMsg=msg;phase='over';updHud();setSound('menu');
   const L=lvl(S.level);
   const rec=MODE==='main'&&S.score>best;if(rec){best=S.score;try{localStorage.setItem('slalomBest',best)}catch(e){}}
   const detail=(why?'<p style="color:var(--cardInk)">'+why+'</p>':'')+'<p>Pass '+(S.level+1)+': '+S.done+(S.done===1?' buoy':' buoys')+' at '+L.kmh+' km/h, '+L.L+' m rope</p>';
@@ -360,13 +417,13 @@ function draw(){
     ctx.font='800 13px Nunito,sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';
     ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.roundRect(tx-17,Y-10,34,20,10);ctx.fill();ctx.fillStyle='#fff';ctx.fillText('B-'+b.n,tx,Y+1);
   });
-  const X=sx(S.x),Y=sy(S.y),BXs=W/2,BYs=sy(bY),hx=sx(S.x*S.L/S.Lr);
-  ctx.strokeStyle=TH.dark;ctx.globalAlpha=.8;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(BXs,BYs+1.2*k);ctx.lineTo(hx,Y-0.2*k);ctx.stroke();ctx.globalAlpha=1;
+  const X=sx(S.x),Y=sy(S.y),BXs=W/2,BYs=sy(bY),hx=sx(S.hx??S.x),hy=sy(S.hy??S.y);
+  ctx.strokeStyle=TH.dark;ctx.globalAlpha=.8;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(BXs,BYs+PHYS.pylonBack*k);if(S.slack>0.05){const mx=(BXs+hx)/2,my=(BYs+PHYS.pylonBack*k+hy)/2,sag=Math.min(3,S.slack)*k*.8,dl=Math.hypot(hx-BXs,hy-BYs)||1;ctx.quadraticCurveTo(mx+(hy-BYs)/dl*sag,my-(hx-BXs)/dl*sag,hx,hy)}else ctx.lineTo(hx,hy);ctx.stroke();ctx.globalAlpha=1;
   ctx.fillStyle=TH.foam;
   for(const p of S.parts){const f=p.a/p.l;ctx.globalAlpha=(1-f)*.85;ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),Math.max(1.5,p.r*k*(1+f*1.2)),0,7);ctx.fill()}
   ctx.globalAlpha=1;
   drawBoat(BXs,BYs);
-  drawSkier(X,Y,hx);
+  drawSkier(X,Y,hx,hy);
 }
 
 function buoy(X,Y,rm,col,seed){
@@ -425,14 +482,14 @@ function drawBoat(X,Y){
   ctx.restore();
 }
 
-function drawSkier(X,Y,hx){
-  const sc=2.3*k,ang=Math.atan2(S.vx,S.v),lean=Math.max(-1,Math.min(1,S.vx/(1.1*S.v)));
+function drawSkier(X,Y,hx,hy){
+  const sc=2.3*k,ang=S.h||0,lean=Math.max(-1,Math.min(1,(S.h||0)/PHYS.maxHeading));
   ctx.save();ctx.translate(X+4,Y+5);ctx.rotate(ang);ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(0,0,.3*sc,.92*sc,0,0,7);ctx.fill();ctx.restore();
   ctx.save();ctx.translate(X,Y);ctx.rotate(ang);
   ctx.fillStyle=TH.acc;ctx.beginPath();ctx.moveTo(0,-.95*sc);ctx.quadraticCurveTo(.12*sc,-.85*sc,.1*sc,-.5*sc);ctx.lineTo(.09*sc,.75*sc);ctx.quadraticCurveTo(0,.84*sc,-.09*sc,.75*sc);ctx.lineTo(-.1*sc,-.5*sc);ctx.quadraticCurveTo(-.12*sc,-.85*sc,0,-.95*sc);ctx.fill();
   ctx.fillStyle=TH.dark;ctx.beginPath();ctx.roundRect(-.09*sc,-.3*sc,.18*sc,.22*sc,.05*sc);ctx.fill();ctx.beginPath();ctx.roundRect(-.09*sc,.08*sc,.18*sc,.18*sc,.05*sc);ctx.fill();
   ctx.restore();
-  const bx=X+lean*.32*sc,byy=Y-.05*sc,face=Math.atan2(hx-bx,-(Y-.2*k-byy)-0.01);
+  const bx=X+lean*.32*sc,byy=Y-.05*sc,face=Math.atan2(hx-bx,-(hy-byy)-0.01);
   ctx.save();ctx.translate(bx,byy);ctx.rotate(face);
   ctx.lineCap='round';ctx.strokeStyle=TH.dark;ctx.lineWidth=Math.max(2.5,.09*sc);
   for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*.19*sc,-.02*sc);ctx.lineTo(s*.07*sc,-.42*sc);ctx.stroke()}
@@ -457,8 +514,8 @@ addEventListener('blur',()=>{keys.l=keys.r=false;ptrs.clear();recompute()});
 
 // ---------- demo scene behind the start card ----------
 {const f=y=>11.6*Math.sin((y-27)/41*Math.PI+Math.PI/2)*Math.min(1,Math.max(0,(y+10)/30));
-S={level:0,score:0,boatY:100,x:0,vx:0,y:0,v:13,L:18.25,Lr:20.75,t:0,status:[1,1,0,0,0,0],parts:[],trail:[],done:2};
-for(let i=0;i<30;i++){S.y=S.boatY-1.2-Math.sqrt(S.L**2-(S.x*S.L/S.Lr)**2);S.x=f(S.y)}
+S={level:0,score:0,boatY:100,x:0,vx:0,vy:13,h:0,y:0,v:13,L:18.25,t:0,acc:0,status:[1,1,0,0,0,0],parts:[],trail:[],done:2,slack:0};
+for(let i=0;i<30;i++){S.y=S.boatY-1.2-Math.sqrt(Math.max(0,19.75**2-S.x**2));S.x=f(S.y)}S.hx=S.x;S.hy=S.y;
 S.vx=(f(S.y+1)-S.x)*S.v;
 for(let y=-20;y<S.y;y+=0.5)S.trail.push({x:f(y),y,c:Math.min(1,Math.abs(f(y+1)-f(y)))});}
 
@@ -469,7 +526,7 @@ function frame(now){$('pauseB').hidden=phase!=='run';document.body.classList.tog
   try{draw()}catch(e){if(!frame.e){frame.e=1;__err(e.message)}}requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__slalom={get S(){return S},get phase(){return phase},set bot(f){bot=f},begin,step,lv(n){newGame();S.level=n;startPass()}};
+window.__slalom={get S(){return S},get phase(){return phase},set bot(f){bot=f},begin,step,PHYS,autopilot,lv(n){newGame();S.level=n;startPass()}};
 }
 </script>
 </body></html>
