@@ -98,6 +98,10 @@ body.ovl #ctl{display:none}
 .tabs button{flex:1;margin:0;min-height:38px;padding:6px 4px;font-size:15px;box-shadow:none;background:transparent;color:var(--cardDim)}
 .tabs button[aria-pressed=true]{background:var(--card);color:var(--cardInk);box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;text-align:center;overflow-y:auto;min-height:0}
+.card.skins{height:min(620px,calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));overflow:hidden}
+.card.skins .grid{flex:1 1 auto;align-content:start;grid-auto-rows:136px}
+.card.skins .item{gap:2px;padding:8px 6px}
+.card.skins .item canvas{width:52px;height:52px}
 .item{border-radius:16px;background:rgba(0,0,0,.05);padding:10px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px}
 .item canvas{position:static;inset:auto;display:block;width:64px;height:64px}
 .item b{font-size:14px}
@@ -268,7 +272,7 @@ function finalFail(msg,why){
   setTimeout(()=>showCard('<h2>'+msg+'</h2>'+detail+'<div class="big">'+num(S.score)+'</div>'+coinsHtml()+'<p>'+(rec?'New best!':'Best: '+num(best))+(S.continued?' · used a continue':'')+'</p><div class="btns"><button id="go">Play again</button><button class="sec" id="menu">Menu</button></div>'+lbBox()),700);
 }
 function banner(a,b){const e=$('banner');e.classList.remove('low');e.textContent=a;const s=document.createElement('small');s.textContent=b;e.append(s);e.hidden=false}
-function showCard(html){$('card').innerHTML=soundPill()+html;$('ov').hidden=false;wirePicker();
+function showCard(html){$('card').className='card';$('card').innerHTML=soundPill()+html;$('ov').hidden=false;wirePicker();
   if($('go'))$('go').onclick=begin;if($('menu'))$('menu').onclick=showMenu;
   if($('custom'))$('custom').onclick=showCustom;if($('skinsB'))$('skinsB').onclick=()=>{skinTab='ski';showSkins()};if($('back'))$('back').onclick=showMenu;
   if($('goC'))$('goC').onclick=()=>{readCustom();MODE='custom';begin()};
@@ -353,8 +357,8 @@ const owns=(k,it)=>it.free||OWN[k+':'+it.id]||(it.ach&&GOT[it.ach]);
 let skinTab='ski';
 function coinsHtml(){return '<span class="coins"><i></i>'+num(COINS)+' coins</span>'}
 function showSkins(){showCard('<h2>Skins</h2>'+coinsHtml()+'<p style="font-size:13px;margin:2px 0 0">Earn 1 coin per buoy in the main game. Looks only, never easier.</p>'+
-  '<div class="tabs">'+[['ski','Skis'],['boat','Boats'],['skier','Skier'],['water','Water']].map(([k2,l])=>'<button data-tab="'+k2+'" aria-pressed="'+(skinTab===k2)+'">'+l+'</button>').join('')+'</div>'+
-  (skinTab==='water'?themePicker():'<div class="grid">'+SKINS[skinTab].map(it=>{const own=owns(skinTab,it),eq=EQ[skinTab]===it.id;
+  '<div class="tabs">'+[['ski','Skis'],['boat','Boats'],['skier','Skier']].map(([k2,l])=>'<button data-tab="'+k2+'" aria-pressed="'+(skinTab===k2)+'">'+l+'</button>').join('')+'</div>'+
+  ('<div class="grid">'+SKINS[skinTab].map(it=>{const own=owns(skinTab,it),eq=EQ[skinTab]===it.id;
     return '<div class="item"><canvas data-k="'+skinTab+'" data-id="'+it.id+'" width="128" height="128"></canvas><b>'+it.name+'</b>'+
       (eq?'<button class="on" disabled>Equipped</button>':own?'<button data-eq="'+it.id+'">Equip</button>':
        it.cost?'<button data-buyc="'+it.id+'"'+(COINS<it.cost?' disabled':'')+'>'+it.cost+' coins</button>':
@@ -365,7 +369,7 @@ function showSkins(){showCard('<h2>Skins</h2>'+coinsHtml()+'<p style="font-size:
   document.querySelectorAll('[data-eq]').forEach(b=>b.onclick=()=>{EQ[skinTab]=b.dataset.eq;saveSkins();showSkins()});
   document.querySelectorAll('[data-buyc]').forEach(b=>b.onclick=()=>{const x=it(b.dataset.buyc);if(COINS>=x.cost){COINS-=x.cost;OWN[skinTab+':'+x.id]=1;EQ[skinTab]=x.id;saveSkins();showSkins()}});
   document.querySelectorAll('[data-buym]').forEach(b=>b.onclick=()=>{const x=it(b.dataset.buym);if(b.dataset.ok){OWN[skinTab+':'+x.id]=1;EQ[skinTab]=x.id;saveSkins();showSkins()}else{b.dataset.ok=1;b.textContent='Demo: tap to unlock free'}});
-  document.querySelectorAll('.item canvas').forEach(drawPreview)}
+  $('card').classList.add('skins');document.querySelectorAll('.item canvas').forEach(drawPreview)}
 function drawPreview(c){const x=c.getContext('2d'),k2=c.dataset.k,it=SKINS[k2].find(i=>i.id===c.dataset.id);x.clearRect(0,0,128,128);
   x.fillStyle=TH.grad[2];x.beginPath();x.arc(64,64,60,0,7);x.fill();x.save();x.translate(64,64);
   if(k2==='ski'){x.rotate(.5);x.fillStyle=skiFill(x,it,40);x.beginPath();x.roundRect(-9,-46,18,92,9);x.fill();x.fillStyle=TH.dark;x.fillRect(-8,-12,16,10);x.fillRect(-8,8,16,9)}
