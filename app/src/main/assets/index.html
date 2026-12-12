@@ -5,9 +5,11 @@
 <title>Waterski Slalom</title>
 <meta name="claude:search" content="A top-down waterski slalom game in a flat-vector painting style. A tow boat drives straight down a tournament course while the player steers the skier around six buoys and through the entry and exit gates. Each pass the boat speeds up and the rope gets shorter. The lake is drawn in flowing bands of reflected sunset colour, with four switchable palettes: dusk, jade, ember and autumn, playable with touch or arrow keys.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Nunito;font-weight:600;font-style:normal;font-display:swap;src:url(fonts/nunito-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-weight:700;font-style:normal;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Nunito;font-weight:800;font-style:normal;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format('woff2')}
+
 /* VOICE calm flat-vector landscape poster, smooth and soft
    IDEA a lake at golden hour painted in flat bands of reflected sky, in four switchable palettes from the references
    PICTURE the whole screen: water of flowing colour bands, flat silhouette boat and skier, soft foam ribbons
@@ -111,6 +113,13 @@ body.ovl #ctl{display:none}
 .item button{margin:2px 0 0;min-height:34px;padding:4px 12px;font-size:14px;box-shadow:none;width:100%}
 .item button.on{background:transparent;color:var(--cardInk);outline:2px solid var(--cardInk);outline-offset:-2px}
 .item .lock{color:var(--cardDim);font-size:12px;line-height:1.2}
+.set{display:flex;flex-direction:column;gap:12px;margin:14px 0 6px;text-align:left}
+.set label{display:flex;flex-direction:column;gap:4px;font-weight:700}
+.set label.row2{flex-direction:row;justify-content:space-between;align-items:center}
+.set input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.set input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc)}
+.card .credits{font-size:13px;margin:10px 0 0}
+.rules.tut{font-size:15px}
 .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}
 .btns button{margin-top:4px}
 button.sec{background:rgba(0,0,0,.08);color:var(--cardInk);box-shadow:none}
@@ -183,6 +192,13 @@ try{best=+localStorage.getItem('slalomBest')||0}catch(e){}
 const keys={l:false,r:false},ptrs=new Map();
 const num=n=>n.toLocaleString('en-US');
 
+// ---------- settings, vibration and the Android app bridge ----------
+const APP=window.AndroidApp||null; // set by the Android app; absent in a browser
+const OPT={music:.7,sfx:1,vib:true};
+try{Object.assign(OPT,JSON.parse(localStorage.getItem('slalomSettings')||'{}'))}catch(e){}
+function saveSet(){try{localStorage.setItem('slalomSettings',JSON.stringify(OPT))}catch(e){}}
+function vib(ms){if(!OPT.vib)return;try{if(APP&&APP.vibrate)APP.vibrate(ms);else if(navigator.vibrate)navigator.vibrate(ms)}catch(e){}}
+
 // ---------- game logic ----------
 // pass 1: 40 km/h, 18.25 m. Each pass: +3 km/h and the next shorter rope; from 9.75 m only the speed rises
 // main game: passes 1-4 run at 58 km/h while the rope shortens to 10.75,
@@ -235,7 +251,7 @@ function step(dt){
     if(S.ev===0){if(Math.abs(S.x)>GATE)return fail('Missed the entry gate','Pass between the two orange buoys at the start. Stay near the middle before it.')}
     else if(S.ev<=6){
       const b=BUOYS[S.ev-1];
-      if(S.x*Math.sign(b.x)>BX+0.2){S.status[S.ev-1]=1;S.done++;S.score+=100*(S.level+1);
+      if(S.x*Math.sign(b.x)>BX+0.2){S.status[S.ev-1]=1;S.done++;S.score+=100*(S.level+1);vib(15);
         if(S.ev===6&&isEndless()){S.off+=SET;S.prevStatus=S.status;S.status=BUOYS.map(()=>0);S.ev=0;S.snapScore=S.score;S.snapDone=S.done}} // endless: the next set follows without a gate
       else{S.status[S.ev-1]=2;return fail('Missed buoy '+b.n)}
     }else{
@@ -256,13 +272,14 @@ function step(dt){
   S.parts=S.parts.filter(p=>p.a<p.l);
 }
 function passDone(){
-  phase='between';S.score+=200*(S.level+1);
+  phase='between';vib(40);S.score+=200*(S.level+1);
   const n=lvl(S.level+1);
   const nx=S.level+1;
   banner('6/6 clean pass  +'+(200*(S.level+1)),MODE==='main'&&nx===SUPER_FROM?'Superhuman zone next: '+n.kmh+' km/h':MODE==='main'&&nx===ENDLESS_FROM?'Endless next: '+n.kmh+' km/h · no exit gate':'Next: '+n.kmh+' km/h · '+n.L+' m rope');
   setTimeout(()=>{$('banner').hidden=true;S.level++;startPass()},1700);
 }
 function fail(msg,why){
+  vib(180);
   if(MODE==='main'&&!S.continued){phase='over';updHud();setSound('off');setTimeout(()=>offerContinue(msg,why),700);return}
   finalFail(msg,why)}
 function finalFail(msg,why){
@@ -275,11 +292,12 @@ function finalFail(msg,why){
   setTimeout(()=>showCard('<h2>'+msg+'</h2>'+detail+'<div class="big">'+num(S.score)+'</div>'+coinsHtml()+'<p>'+(rec?'New best!':'Best: '+num(best))+(S.continued?' · used a continue':'')+'</p><div class="btns"><button id="go">Play again</button><button class="sec" id="menu">Menu</button></div>'+lbBox()),700);
 }
 function banner(a,b){const e=$('banner');e.classList.remove('low');e.textContent=a;const s=document.createElement('small');s.textContent=b;e.append(s);e.hidden=false}
+let CARD='menu';
 function showCard(html){$('card').className='card';$('card').innerHTML=soundPill()+html;$('ov').hidden=false;wirePicker();
   if($('go'))$('go').onclick=begin;if($('menu'))$('menu').onclick=showMenu;
-  if($('custom'))$('custom').onclick=showCustom;if($('skinsB'))$('skinsB').onclick=()=>{skinTab='ski';showSkins()};if($('back'))$('back').onclick=showMenu;
+  if($('custom'))$('custom').onclick=showCustom;if($('skinsB'))$('skinsB').onclick=()=>{skinTab='ski';showSkins()};if($('back'))$('back').onclick=showMenu;if($('setB'))$('setB').onclick=showSettings;
   if($('goC'))$('goC').onclick=()=>{readCustom();MODE='custom';begin()};
-  if($('goM'))$('goM').onclick=()=>{MODE='main';begin()};
+  if($('goM'))$('goM').onclick=()=>{MODE='main';let seen=0;try{seen=localStorage.getItem('slalomTut')}catch(e){}if(seen)begin();else showTutorial(true)};
   if($('resume'))$('resume').onclick=resume;if($('menuP'))$('menuP').onclick=quitToMenu;
   if($('sndP'))$('sndP').onclick=toggleMute;
   renderLB();const f=$('resume')||$('goM')||$('goC')||$('go');if(f)f.focus()}
@@ -290,7 +308,7 @@ function pause(){if(phase!=='run')return;phase='paused';setSound('off');keys.l=k
 function resume(){if(phase!=='paused')return;$('ov').hidden=true;phase='run';setSound('game')}
 function quitToMenu(){phase='menu';setSound('menu');$('banner').hidden=true;showMenu()}
 // ---------- sound: menu soundtrack (music.mp3) and a synthesized boat-and-water sound in game ----------
-const MUSIC=$('music');MUSIC.volume=.7;
+const MUSIC=$('music');MUSIC.volume=OPT.music;
 let AC=null,MASTER=null,ENG=null,SND='menu',fadeT=0;
 function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   MASTER=AC.createGain();MASTER.gain.value=MUTED?0:1;MASTER.connect(AC.destination);
@@ -309,8 +327,8 @@ function initAudio(){if(AC)return;try{AC=new (window.AudioContext||window.webkit
 function fadeMusic(to){clearInterval(fadeT);if(to>0){MUSIC.muted=MUTED;const pr=MUSIC.play();if(pr)pr.catch(()=>{})}
   fadeT=setInterval(()=>{const v=MUSIC.volume+(to>MUSIC.volume?.05:-.05);
     if(Math.abs(to-MUSIC.volume)<=.05){MUSIC.volume=to;clearInterval(fadeT);if(to===0)MUSIC.pause()}else MUSIC.volume=Math.max(0,Math.min(1,v))},40)}
-function setSound(m){SND=m;fadeMusic(m==='menu'?.7:0);
-  if(ENG)ENG.out.gain.setTargetAtTime(m==='game'?1:0,AC.currentTime,.25)}
+function setSound(m){SND=m;fadeMusic(m==='menu'?OPT.music:0);
+  if(ENG)ENG.out.gain.setTargetAtTime(m==='game'?OPT.sfx:0,AC.currentTime,.25)}
 function soundTick(){if(!ENG||SND!=='game'||!S||!S.v)return;const t=AC.currentTime;
   const c=Math.min(1,Math.abs(S.vx)/(1.1*S.v));
   ENG.sg.gain.setTargetAtTime(phase==='run'?.08+c*.32:0,t,.4);      // a quiet glide, louder and brighter in the cut
@@ -325,22 +343,56 @@ $('muteB').onclick=toggleMute;
 $('pauseB').onclick=pause;
 applyMute();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();MUSIC.pause();if(AC)AC.suspend().catch(()=>{})}else{if(AC)AC.resume().catch(()=>{});if(SND==='menu')setSound('menu')}});
-function showMenu(){phase='menu';showCard('<h1>Waterski Slalom</h1><div class="club">By Poti Lake Club</div>'+
+function showMenu(){phase='menu';CARD='menu';showCard('<h1>Waterski Slalom</h1><div class="club">By Poti Lake Club</div>'+
   '<ol class="rules"><li><b>Entry gate</b> → ski around all <b>6 red buoys</b> from outside → <b>exit gate</b>.</li>'+
   '<li>The rope shortens, then <b>Superhuman</b>: +10 km/h a pass.</li>'+
   '<li>At <b>108 km/h</b>: <b>Endless</b>, no exit gate.</li>'+
   '<li>Miss a gate or buoy and it\'s over.</li></ol>'+
   '<p class="hint">Hold left or right side of the screen · ← →</p>'+
   '<button id="goM" class="main">Play</button>'+
-  '<div class="subrow"><button class="link" id="skinsB">Skins</button><button class="link" id="custom">Custom game</button></div>'+themePicker()+coinsHtml()+
+  '<div class="subrow"><button class="link" id="skinsB">Skins</button><button class="link" id="custom">Custom game</button><button class="link" id="setB">Settings</button></div>'+themePicker()+coinsHtml()+
   (best?'<p>Your best: '+num(best)+'</p>':'')+lbBox())}
-function showCustom(){showCard('<h2>Custom game</h2><div class="tag">Just for fun · not ranked</div>'+
+function showCustom(){CARD='custom';showCard('<h2>Custom game</h2><div class="tag">Just for fun · not ranked</div>'+
   '<p>Pick your own boat speed and rope length.</p>'+
   '<div class="dev"><div class="row"><label>Speed, km/h<input id="cK" type="number" inputmode="decimal" min="10" max="120" step="1" value="'+CUST.kmh+'"></label>'+
   '<label>Rope, m<input id="cL" type="number" inputmode="decimal" min="5" max="25" step="0.25" value="'+CUST.L+'"></label>'+
   '<label class="chk"><input id="cF" type="checkbox"'+(CUST.fixed?' checked':'')+'>Same speed and rope every pass</label></div></div>'+
   '<p style="font-size:14px">Unticked, each pass adds 3 km/h and moves to the next shorter rope. Ropes under about 9.5 m are too short to reach the buoys.</p>'+
   '<div class="btns"><button id="goC">Start</button><button class="sec" id="back">Back</button></div>')}
+
+// ---------- Android back button: pause, close sub-screens, then ask before leaving ----------
+window.androidBack=()=>{
+  if(phase==='run'){pause();return true}
+  if(phase==='paused'){resume();return true}
+  if(phase==='menu'&&CARD!=='menu'){showMenu();return true}
+  if(phase==='menu'){CARD='exit';showCard('<h2>Exit the game?</h2><div class="btns"><button id="exitY">Exit</button><button class="sec" id="back">Stay</button></div>');
+    $('exitY').onclick=()=>{if(APP&&APP.exit)APP.exit()};return true}
+  if(phase==='over'){showMenu();return true}
+  return true};
+
+// ---------- settings screen ----------
+function showSettings(){CARD='settings';showCard('<h2>Settings</h2>'+
+  '<div class="set"><label>Music<input id="sMus" type="range" min="0" max="1" step="0.05" value="'+OPT.music+'"></label>'+
+  '<label>Ski sound<input id="sSfx" type="range" min="0" max="1" step="0.05" value="'+OPT.sfx+'"></label>'+
+  '<label class="row2"><span>Vibration</span><input id="sVib" type="checkbox"'+(OPT.vib?' checked':'')+'></label></div>'+
+  '<div class="subrow"><button class="link" id="tutB">How to play</button><button class="link" id="delB">Delete my data</button></div>'+
+  '<p class="credits">Game by Poti Lake Club · Music: “Vintage Rock” by ikoliks</p>'+
+  '<div class="btns"><button class="sec" id="back">Back</button></div>');
+  $('sMus').oninput=e=>{OPT.music=+e.target.value;MUSIC.volume=OPT.music;saveSet()};
+  $('sSfx').oninput=e=>{OPT.sfx=+e.target.value;if(ENG&&SND==='game')ENG.out.gain.value=OPT.sfx;saveSet()};
+  $('sVib').onchange=e=>{OPT.vib=e.target.checked;saveSet();vib(30)};
+  $('tutB').onclick=()=>showTutorial(false);
+  $('delB').onclick=()=>{const b=$('delB');if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Tap again to delete everything';return}
+    for(const k2 of['slalomBest','slalomSkins','slalomTheme','slalomCustom','slalomSettings','slalomTut','slalomMuted'])try{localStorage.removeItem(k2)}catch(e){}
+    best=0;COINS=0;OWN={};GOT={};EQ={ski:'classic',boat:'classic',skier:'classic'};Object.assign(OPT,{music:.7,sfx:1,vib:true});MUSIC.volume=OPT.music;
+    b.textContent='Deleted from this phone';b.disabled=true}}
+function showTutorial(thenPlay){CARD='tutorial';showCard('<h2>How to play</h2><ol class="rules tut">'+
+  '<li><b>Hold the left or right side</b> of the screen to steer the skier.</li>'+
+  '<li><b>Pass between the orange entry gate buoys.</b> Tip: on short ropes, swing out to the left before the gate.</li>'+
+  '<li><b>Go around each red buoy on the outside,</b> right, left, right…</li>'+
+  '<li><b>Come back through the exit gate.</b> Each pass gets harder.</li></ol>'+
+  '<button class="main" id="tutGo">'+(thenPlay?'Got it, play':'Got it')+'</button>');
+  $('tutGo').onclick=()=>{try{localStorage.setItem('slalomTut','1')}catch(e){}if(thenPlay){MODE='main';begin()}else showSettings()}}
 
 // ---------- skins and coins (demo: kept on this device; the Android app would keep them on a server) ----------
 const SKINS={
@@ -362,7 +414,7 @@ const skin=(k)=>SKINS[k].find(x=>x.id===EQ[k])||SKINS[k][0];
 const owns=(k,it)=>it.free||OWN[k+':'+it.id]||(it.ach&&GOT[it.ach]);
 let skinTab='ski';
 function coinsHtml(){return '<span class="coins"><i></i>'+num(COINS)+' coins</span>'}
-function showSkins(){showCard('<h2>Skins</h2>'+coinsHtml()+'<p style="font-size:13px;margin:2px 0 0">Earn 1 coin per buoy in the main game. Looks only, never easier.</p>'+
+function showSkins(){CARD='skins';showCard('<h2>Skins</h2>'+coinsHtml()+'<p style="font-size:13px;margin:2px 0 0">Earn 1 coin per buoy in the main game. Looks only, never easier.</p>'+
   '<div class="tabs">'+[['ski','Skis'],['boat','Boats'],['skier','Skier']].map(([k2,l])=>'<button data-tab="'+k2+'" aria-pressed="'+(skinTab===k2)+'">'+l+'</button>').join('')+'</div>'+
   ('<div class="grid">'+SKINS[skinTab].map(it=>{const own=owns(skinTab,it),eq=EQ[skinTab]===it.id;
     return '<div class="item"><canvas data-k="'+skinTab+'" data-id="'+it.id+'" width="128" height="128"></canvas><b>'+it.name+'</b>'+

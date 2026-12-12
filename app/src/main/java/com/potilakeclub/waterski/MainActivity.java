@@ -1,15 +1,45 @@
 package com.potilakeclub.waterski;
 
 import android.app.Activity;
+import android.content.Context;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.window.OnBackInvokedDispatcher;
 
 /** Full-screen WebView that runs the game from the app's assets, so it plays offline. */
 public class MainActivity extends Activity {
     private WebView web;
+
+    /** Methods the game page can call as window.AndroidApp.*. */
+    public class Bridge {
+        @JavascriptInterface
+        public void vibrate(long ms) {
+            Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                v = vm == null ? null : vm.getDefaultVibrator();
+            } else {
+                v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v == null || !v.hasVibrator()) return;
+            long d = Math.max(1, Math.min(ms, 500));
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(d, VibrationEffect.DEFAULT_AMPLITUDE));
+            else v.vibrate(d);
+        }
+
+        @JavascriptInterface
+        public void exit() {
+            runOnUiThread(MainActivity.this::finish);
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -21,10 +51,28 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(true);
-        web.setBackgroundColor(0xFF0F3E3A);
+        web.addJavascriptInterface(new Bridge(), "AndroidApp");
+        web.setBackgroundColor(0xFF12305F);
         setContentView(web);
         hideSystemBars();
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    /** The game decides what Back does: pause, close a screen, or ask before exiting. */
+    private void handleBack() {
+        web.evaluateJavascript("window.androidBack?window.androidBack():false", result -> {
+            if (!"true".equals(result)) finish();
+        });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        handleBack();
     }
 
     private void hideSystemBars() {
