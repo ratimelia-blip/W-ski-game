@@ -342,11 +342,14 @@ function showCustom(){showCard('<h2>Custom game</h2><div class="tag">Just for fu
 // ---------- skins and coins (demo: kept on this device; the Android app would keep them on a server) ----------
 const SKINS={
   ski:[{id:'classic',name:'Classic',free:1,c:null},{id:'carbon',name:'Carbon',cost:200,c:['#1b1d22','#4a505a']},{id:'flame',name:'Flame',ach:'super',c:['#ffcf3a','#e8361a']},
-       {id:'georgia',name:'Georgia',cost:800,c:['#ffffff','#d7141a'],cross:1},{id:'gold',name:'Gold',buy:'€0.99',c:['#fff0a8','#c99a1c']}],
+       {id:'georgia',name:'Georgia',cost:800,c:['#ffffff','#d7141a'],cross:1},{id:'gold',name:'Gold',buy:'€0.99',c:['#fff0a8','#c99a1c']},
+       {id:'zebra',name:'Zebra',cost:400,c:['#15171b','#f4f4f4'],stripes:1},{id:'neon',name:'Neon',cost:600,c:['#22f5ff','#ff2bd6']},{id:'lava',name:'Lava',buy:'€0.99',c:['#2a0a05','#ff5a1f'],stripes:1}],
   boat:[{id:'classic',name:'Classic',free:1,c:null},{id:'racer',name:'Racer',cost:300,c:['#d7261e','#f4f4f4']},{id:'police',name:'Patrol',cost:600,c:['#f4f6f8','#1f4fae']},
-        {id:'golden',name:'Golden',buy:'€1.99',c:['#c99a1c','#fff0a8']}],
+        {id:'golden',name:'Golden',buy:'€1.99',c:['#c99a1c','#fff0a8']},
+        {id:'sky',name:'Sky',cost:250,c:['#7cc6ff','#ffffff']},{id:'camo',name:'Camo',cost:450,c:['#4b5a2e','#a3a46a']},{id:'stealth',name:'Stealth',ach:'endless',c:['#14161a','#e23b2e']}],
   skier:[{id:'classic',name:'Classic',free:1,c:null},{id:'red',name:'Red',cost:150,c:['#e8321f']},{id:'yellow',name:'Yellow',cost:150,c:['#ffd23f']},
-         {id:'purple',name:'Purple',ach:'endless',c:['#8a5cf6']},{id:'blackgold',name:'Black gold',buy:'€0.99',c:['#16181d','#d4a52a']}]
+         {id:'purple',name:'Purple',ach:'endless',c:['#8a5cf6']},{id:'blackgold',name:'Black gold',buy:'€0.99',c:['#16181d','#d4a52a']},
+         {id:'wetsuit',name:'Wetsuit',cost:250,c:['#0f1419','#00b3ff']},{id:'camo',name:'Camo',cost:300,c:['#556b2f','#c2b280']},{id:'neon',name:'Neon',ach:'super',c:['#39ff88','#ff2bd6']}]
 };
 const ACH={super:'Reach the Superhuman zone',endless:'Reach Endless'};
 let COINS=0,OWN={},EQ={ski:'classic',boat:'classic',skier:'classic'},GOT={};
@@ -376,7 +379,9 @@ function drawPreview(c){const x=c.getContext('2d'),k2=c.dataset.k,it=SKINS[k2].f
   else if(k2==='boat'){const L=84,w=34,[h,d]=boatCols(it);x.fillStyle=h;x.beginPath();x.moveTo(0,-L/2);x.bezierCurveTo(w*.42,-L*.35,w*.52,-L*.1,w*.5,L*.2);x.lineTo(w*.45,L*.45);x.lineTo(-w*.45,L*.45);x.lineTo(-w*.5,L*.2);x.bezierCurveTo(-w*.52,-L*.1,-w*.42,-L*.35,0,-L/2);x.fill();x.fillStyle=d;x.beginPath();x.roundRect(-w*.34,-L*.08,w*.68,L*.42,6);x.fill()}
   else{x.fillStyle=TH.dark;x.beginPath();x.arc(0,-6,16,0,7);x.fill();x.fillStyle=jacketCol(it);x.beginPath();x.ellipse(0,14,34,22,0,0,7);x.fill();if(it.c&&it.c[1]){x.fillStyle=it.c[1];x.fillRect(-34,14,68,6)}x.fillStyle=TH.dark;x.beginPath();x.arc(0,-6,13,0,7);x.fill()}
   x.restore()}
-function skiFill(x,it,len){if(!it.c)return TH.acc;const g=x.createLinearGradient(0,-len,0,len);g.addColorStop(0,it.c[0]);g.addColorStop(1,it.c[1]);return g}
+function skiFill(x,it,len){if(!it.c)return TH.acc;const g=x.createLinearGradient(0,-len,0,len);
+  if(it.stripes){for(let i=0;i<8;i++){const c=it.c[i%2];g.addColorStop(i/8,c);g.addColorStop((i+1)/8-.001,c)}return g}
+  g.addColorStop(0,it.c[0]);g.addColorStop(1,it.c[1]);return g}
 function boatCols(it){return it.c?[it.c[0],it.c[1]]:[TH.hull,TH.deck]}
 function jacketCol(it){return it.c?it.c[0]:TH.jacket}
 // award coins and unlocks at the end of a main-game run
@@ -422,12 +427,12 @@ async function submitScore(row){if(!DB||!ME)return;
 
 // ---------- flat-vector themes from the reference paintings ----------
 const THEMES={
-  jade:{name:'Jade',grad:['#a6dcc0','#4fae8c','#0f3e3a'],bands:[['#d8f3df','#b8ebcd','#8fd6b3'],['#6cc79f','#3f9b7c','#8fdab0'],['#1d5a4e','#0b2f2c','#2f7a62']],glow:'#f2fbe8',
-    buoy:'#ff6b4a',guide:'#e9f7a8',gate:'#ffb36b',hull:'#0b2f2c',deck:'#cfeedd',seat:'#5ee07a',acc:'#5ee07a',jacket:'#5ee07a',dark:'#0b2422',foam:'#f2fbef',
-    ui:{bg:'#0f3e3a',ui:'rgba(8,40,36,.5)',uiInk:'#effbf2',uiDim:'rgba(239,251,242,.75)',acc:'#7cf08f',accInk:'#0b2422',card:'rgba(240,251,244,.95)',cardInk:'#0b2f2c',cardDim:'#4b6e63'}},
   ember:{name:'Ember',grad:['#f5a142','#e2683a','#12305f'],bands:[['#ffd37a','#fbb85a','#fff0b8'],['#f08a45','#d4553a','#ffb067'],['#1e4d8c','#0d2347','#2f6db3']],glow:'#fff3cf',
     buoy:'#c81d25',guide:'#fff0b8',gate:'#ffd37a',hull:'#0d1b33',deck:'#1e4d8c',seat:'#f5a142',acc:'#ffc35c',jacket:'#ffc35c',dark:'#0b1426',foam:'#fff1d6',
     ui:{bg:'#12305f',ui:'rgba(11,20,38,.5)',uiInk:'#fff4e4',uiDim:'rgba(255,244,228,.75)',acc:'#ffc35c',accInk:'#1a1206',card:'rgba(255,246,236,.95)',cardInk:'#13203a',cardDim:'#6a5a55'}},
+  jade:{name:'Jade',grad:['#a6dcc0','#4fae8c','#0f3e3a'],bands:[['#d8f3df','#b8ebcd','#8fd6b3'],['#6cc79f','#3f9b7c','#8fdab0'],['#1d5a4e','#0b2f2c','#2f7a62']],glow:'#f2fbe8',
+    buoy:'#ff6b4a',guide:'#e9f7a8',gate:'#ffb36b',hull:'#0b2f2c',deck:'#cfeedd',seat:'#5ee07a',acc:'#5ee07a',jacket:'#5ee07a',dark:'#0b2422',foam:'#f2fbef',
+    ui:{bg:'#0f3e3a',ui:'rgba(8,40,36,.5)',uiInk:'#effbf2',uiDim:'rgba(239,251,242,.75)',acc:'#7cf08f',accInk:'#0b2422',card:'rgba(240,251,244,.95)',cardInk:'#0b2f2c',cardDim:'#4b6e63'}},
   dusk:{name:'Dusk',grad:['#f7b27a','#a89bd6','#26407e'],bands:[['#ffd98a','#f79a73','#f3a8b8'],['#c3b4ea','#e6a2bf','#9db6ea'],['#3b5fa8','#6d63b5','#1b2f62']],glow:'#fff1c4',
     buoy:'#f2604a',guide:'#ffd27a',gate:'#ff9a5c',hull:'#2b2850',deck:'#f5d7a8',seat:'#f7b27a',acc:'#ffcf6e',jacket:'#ff8a5c',dark:'#1c1c3a',foam:'#fff4e2',
     ui:{bg:'#26407e',ui:'rgba(28,28,58,.5)',uiInk:'#fff7ec',uiDim:'rgba(255,247,236,.75)',acc:'#ffcf6e',accInk:'#2a2140',card:'rgba(255,248,242,.95)',cardInk:'#2a2140',cardDim:'#6b6380'}},
@@ -436,7 +441,7 @@ const THEMES={
     ui:{bg:'#a9a8cf',ui:'rgba(70,40,30,.55)',uiInk:'#fffaf2',uiDim:'rgba(255,250,242,.8)',acc:'#e0702e',accInk:'#fffaf2',card:'rgba(255,251,246,.96)',cardInk:'#3b2418',cardDim:'#7d6a60'}}
 };
 let TH;
-let themeKey='jade';try{const t=localStorage.getItem('slalomTheme');if(THEMES[t])themeKey=t}catch(e){}
+let themeKey='ember';try{const t=localStorage.getItem('slalomTheme');if(THEMES[t])themeKey=t}catch(e){}
 function setTheme(key){themeKey=key;TH=THEMES[key];try{localStorage.setItem('slalomTheme',key)}catch(e){}
   const r=document.documentElement.style;for(const [k2,v] of Object.entries(TH.ui))r.setProperty('--'+k2,v);
   document.querySelectorAll('.th').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===key));
