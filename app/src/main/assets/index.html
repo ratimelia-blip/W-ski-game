@@ -20,16 +20,19 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--uiInk);font:16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-#hud{position:fixed;left:0;right:0;top:0;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start;padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));pointer-events:none}
-.box{background:var(--ui);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:18px;padding:6px 14px 7px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
-.lab{font-size:13px;font-weight:600;color:var(--uiDim)}
-.num{font:800 24px/1.1 Nunito,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--uiInk)}
+#hud{position:fixed;left:0;right:0;top:0;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start;padding:calc(env(safe-area-inset-top,0px) + 8px) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));pointer-events:none}
+.box{background:var(--ui);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:14px;padding:4px 10px;display:flex;flex-direction:column;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.16)}
+.lab{font-size:12px;line-height:1.25;font-weight:600;color:var(--uiDim)}
+.num{font:800 17px/1.2 Nunito,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--uiInk)}
 #score{color:var(--acc)}
 #mid{text-align:center}
-#mid .num{font-size:20px}
+#mid .num{font-size:17px}
 #mid .lab{white-space:nowrap}
 #right{justify-self:end;text-align:right}
-#right .num{font-size:20px}
+#right .num{font-size:15px}
+#hud .box:not(#mid){padding:3px 9px;border-radius:12px}
+#hud .box:not(#mid) .lab{font-size:11px;line-height:1.2}
+#score{font-size:15px}
 #pads{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 18px) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
 .pad{width:70px;height:70px;border-radius:50%;background:var(--ui);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.2);transition:background .12s,transform .12s}
 .pad.on{background:var(--acc);transform:scale(.94)}
@@ -50,8 +53,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .card .hint{font-size:14px;margin:0 0 4px}
 button.main{display:block;width:100%;font-size:24px;padding:16px;margin-top:14px}
 button.link{background:none;box-shadow:none;color:var(--cardDim);font:700 15px Nunito,sans-serif;padding:8px 14px;min-height:44px;margin-top:4px;text-decoration:underline;text-underline-offset:3px}
-#ctl{position:fixed;right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 76px);display:flex;gap:8px;z-index:5}
-button.ic{width:44px;height:44px;min-height:44px;padding:0;margin:0;border-radius:50%;background:var(--ui);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.2);display:grid;place-items:center}
+#ctl{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 36px);display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--ui);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:5}
+button.ic{width:36px;height:36px;min-height:36px;box-shadow:none!important;background:transparent!important;backdrop-filter:none!important;padding:0;margin:0;border-radius:50%;background:var(--ui);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.2);display:grid;place-items:center}
 button.ic svg{width:22px;height:22px;fill:var(--uiInk);stroke:var(--uiInk)}
 button.ic .off{display:none}
 button.ic[aria-pressed=true] .off{display:inline}
@@ -145,7 +148,7 @@ button:focus-visible{outline:3px solid var(--cardInk);outline-offset:3px}
 <div id="hud">
   <div class="box" style="justify-self:start"><div class="lab">Score</div><div class="num" id="score">0</div></div>
   <div class="box" id="mid"><div class="num" id="buoys">0/6 buoys</div><div class="lab" id="lvl">58 km/h · 18.25 m</div></div>
-  <div class="box" id="right"><div class="lab">Time</div><div class="num" id="time">00:00.0</div></div>
+  <div class="box" id="right"><div class="lab">Best</div><div class="num" id="time">0</div></div>
 </div>
 <div id="pads">
   <div class="pad" id="pl"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -213,7 +216,7 @@ function startPass(){
   $('lvl').textContent=isEndless()?'Endless · '+L.kmh+' km/h':isSuper()?'Superhuman · '+L.kmh+' km/h':L.kmh+' km/h · '+L.L+' m';$('score').previousElementSibling.textContent=MODE==='custom'?'Custom':'Score';
 }
 function fmt(t){const m=Math.floor(t/60),s=t-m*60;return String(m).padStart(2,'0')+':'+(s<10?'0':'')+s.toFixed(1)}
-function updHud(){$('score').textContent=num(S.score);$('buoys').textContent=isEndless()?S.done+' buoys':S.done+'/6 buoys';$('time').textContent=fmt(S.t)}
+function updHud(){$('score').textContent=num(S.score);$('buoys').textContent=isEndless()?S.done+' buoys':S.done+'/6 buoys';$('time').textContent=num(Math.max(best,MODE==='main'?S.score:0))}
 
 function step(dt){
   S.t+=dt;S.boatY+=S.v*dt;
