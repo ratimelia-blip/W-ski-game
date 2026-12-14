@@ -1638,7 +1638,6 @@ void main(){
   vec4 dr = texture2D(tDrops, vUv);
   vec2 off = (dr.rg - 0.5) * 0.09 * dr.b * uDropsOn;
   uv += off;
-  if (uUnder > 0.0) uv += vec2(sin(uv.y*30.0+uTime*3.0), cos(uv.x*24.0+uTime*2.6))*0.0025*uUnder;
   float ca = uCA * r2;
   vec3 col;
   col.r = texture2D(tScene, uv + (uv-0.5)*ca).r;
@@ -2304,11 +2303,11 @@ function cameraFromSnapshot(snap, mode, dt, replayCam) {
       if (Math.abs(ang) > lim) { const c = Math.sign(ang) * lim; uF.copy(lvl).multiplyScalar(Math.cos(c)).addScaledVector(rgt, Math.sin(c)); }
     }
     _m4.lookAt(new THREE.Vector3(), dF, uF); _q2.setFromRotationMatrix(_m4);
-    if (snap.phase === 'crash' || snap.phase === 'done') {
-      const k = Math.min(1, dt * 7);
-      camState.pos.lerp(pos, camState.mode === mode ? k : 1); camState.quat.slerp(_q2, camState.mode === mode ? k : 1);
-      camera.position.copy(camState.pos); camera.quaternion.copy(camState.quat);
-    } else { camera.position.copy(pos); camera.quaternion.copy(_q2); camState.pos.copy(pos); camState.quat.copy(_q2); }
+    // always low-pass the head-mounted camera so body jitter never reaches the screen
+    const crash = snap.phase === 'crash' || snap.phase === 'done';
+    const kp = camState.mode === mode ? Math.min(1, dt * (crash ? 4 : 14)) : 1, kq = camState.mode === mode ? Math.min(1, dt * (crash ? 4 : 9)) : 1;
+    camState.pos.lerp(pos, kp); camState.quat.slerp(_q2, kq);
+    camera.position.copy(camState.pos); camera.quaternion.copy(camState.quat);
     world.skier.setFirstPerson(true);
   } else {
     world.skier.setFirstPerson(false); k = 0;
@@ -2340,14 +2339,7 @@ function cameraFromSnapshot(snap, mode, dt, replayCam) {
   }
   // never below the water unless we are riding with the skier's head
   if (camera.position.y < 0.25 && !((mode === 'helmet' || mode === 'chest') && (snap.phase === 'crash' || snap.phase === 'done'))) camera.position.y = 0.25;
-  // shake / vibration
-  const riding = ['approach', 'ramp', 'flight', 'skiaway', 'cooldown'].includes(snap.phase) && (state === 'play' || state === 'menu');
-  if (state !== 'play' && state !== 'menu') { camState.shake = 0; camState.impact = 0; }
-  const shakeAmt = st.shake * ((riding ? Math.min(snap.speed, 35) / 35 * 0.0025 * (snap.phase === 'flight' ? 1.6 : 1) : 0) + camState.shake * 0.012 + camState.impact * 0.02);
-  if (shakeAmt > 0 && (mode === 'helmet' || mode === 'chest' || mode === 'chase')) {
-    const t = performance.now() * 0.001;
-    camera.rotateX((Math.sin(t * 61) + Math.sin(t * 97)) * shakeAmt); camera.rotateY(Math.sin(t * 73) * shakeAmt * 0.8); camera.rotateZ(Math.sin(t * 43) * shakeAmt * 0.6);
-  }
+  // no camera shake at all (removed on request)
   camState.shake = Math.max(0, camState.shake - dt * 3); camState.impact = Math.max(0, camState.impact - dt * 2.2);
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   lens.mat.uniforms.uK.value = k;
@@ -2848,7 +2840,7 @@ function openSettings(fromPause) {
   const sl = (id, label, min, max, step, val) => `<label>${label} <b id="${id}V">${val}</b></label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}">`;
   panel('Settings', `<div class="grid2"><div>
     ${sl('sFov', 'Field of view', 75, 130, 1, S.fov)}${sl('sLens', 'Action-cam fisheye', 0, 0.8, 0.05, S.lens)}${sl('sDist', 'Camera distance (chase / drone / side)', 0.6, 2, 0.1, S.camDist)}
-    ${sl('sSens', 'Camera follows body', 0.2, 1, 0.05, S.sens)}${sl('sShake', 'Camera shake', 0, 1.5, 0.1, S.shake)}
+    ${sl('sSens', 'Camera follows body', 0.2, 1, 0.05, S.sens)}
     <label>Camera view</label>${seg('sCam', CAMS, S.cam)}
     <label>Lens droplets & effects</label>${seg('sMotion', [['1', 'On'], ['0', 'Off']], S.motion ? '1' : '0')}
     </div><div>
@@ -2858,7 +2850,7 @@ function openSettings(fromPause) {
     <label>Debug overlay (\` key)</label>${seg('sDbg', [['0', 'Off'], ['1', 'On']], S.debug ? '1' : '0')}
     <div class="btns"><button id="sReset" class="danger">Reset progress</button></div></div></div>`, fromPause ? () => { state = 'play'; togglePause(); } : toMenuPanel);
   const bindR = (id, key, f = v => +v) => { const el = $('#' + id); el.oninput = () => { S[key] = f(el.value); $('#' + id + 'V').textContent = el.value; persist(); applySettings(); }; };
-  bindR('sFov', 'fov'); bindR('sDist', 'camDist'); bindR('sLens', 'lens'); bindR('sSens', 'sens'); bindR('sShake', 'shake');
+  bindR('sFov', 'fov'); bindR('sDist', 'camDist'); bindR('sLens', 'lens'); bindR('sSens', 'sens');
   bindSeg('sCam', v => { S.cam = v; persist(); }); bindSeg('sMotion', v => { S.motion = v === '1'; persist(); });
   bindSeg('sQual', v => { S.quality = v; persist(); onResize(); });
   bindSeg('sHud', v => { S.hud = v; persist(); });
@@ -2885,7 +2877,7 @@ function boot() {
   $('#pauseBtn').onclick = () => togglePause();
   $('#camBtn').onclick = () => cycleCam();
   setInterval(() => { $('#pauseBtn').style.display = $('#camBtn').style.display = state === 'play' ? '' : 'none'; }, 250);
-  window.__game = { ff(fn) { const f = new Function('sim', 'return ' + fn); let n = 0; while (!f(sim) && n++ < 20000 && sim.phase !== 'done') { sim.step(1 / 120, pilot ? pilot(sim) : { steer: 0, pitch: 0, action: false }); if (n % 2 === 0) recording.push(sim.snapshot()); } const ev = sim.events.splice(0); recEvents.push(...ev); processEvents(ev, true); return sim.phase + ' ' + sim.s.x.toFixed(1); }, setPilot(o) { pilot = o ? makeAutopilot(o) : null; }, get sim() { return sim; }, get state() { return state; }, startSession, toMenu, get world() { return world; }, SAVE: () => SAVE, retry, startReplay };
+  window.__game = { get camera() { return camera; }, ff(fn) { const f = new Function('sim', 'return ' + fn); let n = 0; while (!f(sim) && n++ < 20000 && sim.phase !== 'done') { sim.step(1 / 120, pilot ? pilot(sim) : { steer: 0, pitch: 0, action: false }); if (n % 2 === 0) recording.push(sim.snapshot()); } const ev = sim.events.splice(0); recEvents.push(...ev); processEvents(ev, true); return sim.phase + ' ' + sim.s.x.toFixed(1); }, setPilot(o) { pilot = o ? makeAutopilot(o) : null; }, get sim() { return sim; }, get state() { return state; }, startSession, toMenu, get world() { return world; }, SAVE: () => SAVE, retry, startReplay };
 }
 boot();
 
